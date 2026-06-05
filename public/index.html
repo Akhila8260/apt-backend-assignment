@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Orders — Live Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f1117;
+    --surface: #181c27;
+    --surface2: #1e2433;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.14);
+    --text: #e8eaf0;
+    --muted: #8b90a0;
+    --accent: #6c8bff;
+    --accent-dim: rgba(108,139,255,0.12);
+    --green: #3ecf8e;
+    --green-dim: rgba(62,207,142,0.12);
+    --amber: #f59e0b;
+    --amber-dim: rgba(245,158,11,0.12);
+    --red: #f87171;
+    --red-dim: rgba(248,113,113,0.12);
+    --radius: 10px;
+    --font: 'DM Mono', 'Courier New', monospace;
+  }
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap');
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 16px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--surface);
+  }
+  .logo {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .logo-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse 2s infinite;
+  }
+  .logo-dot.offline { background: var(--red); box-shadow: 0 0 8px var(--red); animation: none; }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.85); }
+  }
+  .logo h1 { font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
+  .logo span { font-size: 12px; color: var(--muted); font-family: var(--font); }
+  .header-meta { font-size: 12px; color: var(--muted); font-family: var(--font); text-align: right; }
+  #conn-status { color: var(--green); }
+  #conn-status.offline { color: var(--red); }
+
+  main { flex: 1; display: flex; gap: 0; }
+
+  /* LEFT: event feed */
+  .feed-panel {
+    width: 340px;
+    min-width: 300px;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+  }
+  .panel-header {
+    padding: 14px 18px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted);
+  }
+  .panel-header button {
+    font-size: 11px; padding: 3px 8px; border-radius: 5px;
+    background: var(--surface2); border: 1px solid var(--border2);
+    color: var(--muted); cursor: pointer;
+  }
+  .panel-header button:hover { color: var(--text); border-color: var(--border2); }
+  #feed {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .event-item {
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    font-size: 12px;
+    animation: slideIn 0.25s ease;
+    cursor: default;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .event-item.created { border-left: 3px solid var(--green); }
+  .event-item.updated { border-left: 3px solid var(--accent); }
+  .event-item.deleted { border-left: 3px solid var(--red); }
+  .event-item.connected { border-left: 3px solid var(--amber); }
+  .event-type {
+    font-family: var(--font); font-size: 10px; font-weight: 500;
+    text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px;
+  }
+  .event-item.created .event-type { color: var(--green); }
+  .event-item.updated .event-type { color: var(--accent); }
+  .event-item.deleted .event-type { color: var(--red); }
+  .event-item.connected .event-type { color: var(--amber); }
+  .event-body { color: var(--text); line-height: 1.5; }
+  .event-time { font-family: var(--font); font-size: 10px; color: var(--muted); margin-top: 4px; }
+  .empty-feed { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 13px; }
+
+  /* RIGHT: orders table */
+  .orders-panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  .toolbar {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: var(--surface);
+  }
+  .toolbar input, .toolbar select {
+    background: var(--surface2); border: 1px solid var(--border2);
+    color: var(--text); border-radius: 7px; padding: 6px 10px; font-size: 13px;
+  }
+  .toolbar input { flex: 1; min-width: 160px; }
+  .toolbar select { min-width: 130px; }
+  .toolbar input::placeholder { color: var(--muted); }
+  .toolbar input:focus, .toolbar select:focus { outline: none; border-color: var(--accent); }
+  .btn {
+    padding: 7px 14px; border-radius: 7px; font-size: 13px; font-weight: 500;
+    border: 1px solid var(--border2); cursor: pointer; background: var(--surface2);
+    color: var(--text); transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { background: var(--border2); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #5a7aef; }
+
+  .stats-row {
+    display: flex; gap: 1px; background: var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .stat-box {
+    flex: 1; padding: 14px 20px; background: var(--surface);
+    text-align: center;
+  }
+  .stat-val { font-size: 22px; font-weight: 600; font-family: var(--font); }
+  .stat-lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; margin-top: 2px; }
+  .stat-val.total { color: var(--text); }
+  .stat-val.pending { color: var(--amber); }
+  .stat-val.shipped { color: var(--accent); }
+  .stat-val.delivered { color: var(--green); }
+
+  .table-wrap { flex: 1; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead { position: sticky; top: 0; z-index: 2; }
+  th {
+    padding: 10px 16px; text-align: left;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase;
+    color: var(--muted); background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  td { padding: 11px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tr:hover td { background: var(--surface2); }
+  tr.flash td { animation: flashRow 0.7s ease; }
+  @keyframes flashRow {
+    0%   { background: rgba(108,139,255,0.2); }
+    100% { background: transparent; }
+  }
+  tr.flash-green td { animation: flashGreen 0.7s ease; }
+  @keyframes flashGreen {
+    0%   { background: rgba(62,207,142,0.2); }
+    100% { background: transparent; }
+  }
+  tr.flash-red td { animation: flashRed 0.7s ease; }
+  @keyframes flashRed {
+    0%   { background: rgba(248,113,113,0.18); }
+    100% { background: transparent; }
+  }
+  .mono { font-family: var(--font); font-size: 12px; color: var(--muted); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 500;
+  }
+  .badge-dot { width: 6px; height: 6px; border-radius: 50%; }
+  .badge.pending  { background: var(--amber-dim);  color: var(--amber);  }
+  .badge.pending  .badge-dot { background: var(--amber); }
+  .badge.shipped  { background: var(--accent-dim); color: var(--accent); }
+  .badge.shipped  .badge-dot { background: var(--accent); }
+  .badge.delivered{ background: var(--green-dim);  color: var(--green);  }
+  .badge.delivered .badge-dot { background: var(--green); }
+  .actions { display: flex; gap: 6px; }
+  .action-btn {
+    padding: 4px 8px; border-radius: 5px; font-size: 11px;
+    background: var(--surface); border: 1px solid var(--border2);
+    color: var(--muted); cursor: pointer;
+  }
+  .action-btn:hover { color: var(--text); border-color: var(--border2); }
+  .action-btn.danger:hover { color: var(--red); border-color: var(--red-dim); }
+
+  /* Modal */
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    display: flex; align-items: center; justify-content: center; z-index: 100;
+  }
+  .modal-bg.hidden { display: none; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border2);
+    border-radius: var(--radius); padding: 24px; min-width: 360px; max-width: 440px;
+  }
+  .modal h3 { font-size: 15px; margin-bottom: 18px; }
+  .field { margin-bottom: 14px; display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .field input, .field select {
+    background: var(--surface2); border: 1px solid var(--border2);
+    color: var(--text); border-radius: 7px; padding: 8px 10px; font-size: 13px;
+  }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--accent); }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  .empty-table { text-align: center; padding: 60px 20px; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot" id="live-dot"></div>
+    <div>
+      <h1>Orders Dashboard</h1>
+      <span>PostgreSQL · SSE · real-time</span>
+    </div>
+  </div>
+  <div class="header-meta">
+    <div><span id="conn-status">Connecting…</span></div>
+    <div id="last-event">–</div>
+  </div>
+</header>
+
+<main>
+  <!-- Left: event feed -->
+  <div class="feed-panel">
+    <div class="panel-header">
+      Live Events
+      <button onclick="clearFeed()">Clear</button>
+    </div>
+    <div id="feed">
+      <div class="empty-feed" id="feed-empty">Waiting for DB events…</div>
+    </div>
+  </div>
+
+  <!-- Right: orders table -->
+  <div class="orders-panel">
+    <div class="toolbar">
+      <input type="text" id="search" placeholder="Search customer or product…" oninput="renderTable()" />
+      <select id="filter-status" onchange="renderTable()">
+        <option value="">All statuses</option>
+        <option value="pending">Pending</option>
+        <option value="shipped">Shipped</option>
+        <option value="delivered">Delivered</option>
+      </select>
+      <button class="btn primary" onclick="openCreate()">+ New Order</button>
+      <button class="btn" onclick="loadOrders()">↺ Refresh</button>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-box"><div class="stat-val total" id="s-total">–</div><div class="stat-lbl">Total</div></div>
+      <div class="stat-box"><div class="stat-val pending" id="s-pending">–</div><div class="stat-lbl">Pending</div></div>
+      <div class="stat-box"><div class="stat-val shipped" id="s-shipped">–</div><div class="stat-lbl">Shipped</div></div>
+      <div class="stat-box"><div class="stat-val delivered" id="s-delivered">–</div><div class="stat-lbl">Delivered</div></div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th><th>Customer</th><th>Product</th>
+            <th>Status</th><th>Updated</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="orders-body">
+          <tr><td colspan="6" class="empty-table">Loading orders…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<!-- Create/Edit Modal -->
+<div class="modal-bg hidden" id="modal-bg" onclick="e=>e.target===this&&closeModal()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <h3 id="modal-title">New Order</h3>
+    <div class="field">
+      <label>Customer Name</label>
+      <input id="f-customer" type="text" placeholder="e.g. Alice Johnson" />
+    </div>
+    <div class="field">
+      <label>Product Name</label>
+      <input id="f-product" type="text" placeholder="e.g. Mechanical Keyboard" />
+    </div>
+    <div class="field">
+      <label>Status</label>
+      <select id="f-status">
+        <option value="pending">Pending</option>
+        <option value="shipped">Shipped</option>
+        <option value="delivered">Delivered</option>
+      </select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal()">Cancel</button>
+      <button class="btn primary" onclick="submitModal()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';  // relative — backend serves this file too
+
+let orders = [];
+let editingId = null;
+let eventSource = null;
+let eventCount = 0;
+
+// ── Load orders ──────────────────────────────────────────────────────────────
+async function loadOrders() {
+  try {
+    const r = await fetch(`${API}/api/orders`);
+    const data = await r.json();
+    if (data.success) {
+      orders = data.orders;
+      renderTable();
+      updateStats();
+    }
+  } catch (e) {
+    console.error('Failed to load orders:', e);
+  }
+}
+
+// ── Render table ──────────────────────────────────────────────────────────────
+function renderTable() {
+  const search = document.getElementById('search').value.toLowerCase();
+  const filter = document.getElementById('filter-status').value;
+
+  let list = orders.filter(o => {
+    const matchSearch = !search ||
+      o.customer_name.toLowerCase().includes(search) ||
+      o.product_name.toLowerCase().includes(search);
+    const matchFilter = !filter || o.status === filter;
+    return matchSearch && matchFilter;
+  });
+
+  const tbody = document.getElementById('orders-body');
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-table">No orders found.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = list.map(o => `
+    <tr id="row-${o.id}">
+      <td class="mono">#${o.id}</td>
+      <td>${esc(o.customer_name)}</td>
+      <td>${esc(o.product_name)}</td>
+      <td>
+        <span class="badge ${o.status}">
+          <span class="badge-dot"></span>${o.status}
+        </span>
+      </td>
+      <td class="mono">${fmtTime(o.updated_at)}</td>
+      <td>
+        <div class="actions">
+          <button class="action-btn" onclick="openEdit(${o.id})">Edit</button>
+          <button class="action-btn danger" onclick="deleteOrder(${o.id})">Delete</button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function updateStats() {
+  document.getElementById('s-total').textContent     = orders.length;
+  document.getElementById('s-pending').textContent   = orders.filter(o => o.status === 'pending').length;
+  document.getElementById('s-shipped').textContent   = orders.filter(o => o.status === 'shipped').length;
+  document.getElementById('s-delivered').textContent = orders.filter(o => o.status === 'delivered').length;
+}
+
+// ── Modal helpers ─────────────────────────────────────────────────────────────
+function openCreate() {
+  editingId = null;
+  document.getElementById('modal-title').textContent = 'New Order';
+  document.getElementById('f-customer').value = '';
+  document.getElementById('f-product').value  = '';
+  document.getElementById('f-status').value   = 'pending';
+  document.getElementById('modal-bg').classList.remove('hidden');
+  document.getElementById('f-customer').focus();
+}
+
+function openEdit(id) {
+  const o = orders.find(x => x.id === id);
+  if (!o) return;
+  editingId = id;
+  document.getElementById('modal-title').textContent = `Edit Order #${id}`;
+  document.getElementById('f-customer').value = o.customer_name;
+  document.getElementById('f-product').value  = o.product_name;
+  document.getElementById('f-status').value   = o.status;
+  document.getElementById('modal-bg').classList.remove('hidden');
+}
+
+function closeModal() {
+  document.getElementById('modal-bg').classList.add('hidden');
+}
+
+async function submitModal() {
+  const body = {
+    customer_name: document.getElementById('f-customer').value.trim(),
+    product_name:  document.getElementById('f-product').value.trim(),
+    status:        document.getElementById('f-status').value,
+  };
+  if (!body.customer_name || !body.product_name) {
+    alert('Please fill in all fields.'); return;
+  }
+  try {
+    if (editingId) {
+      await fetch(`${API}/api/orders/${editingId}`, { method: 'PATCH', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    } else {
+      await fetch(`${API}/api/orders`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    }
+    closeModal();
+    // SSE will trigger an update automatically; local refresh as fallback
+    setTimeout(loadOrders, 300);
+  } catch (e) { console.error(e); }
+}
+
+async function deleteOrder(id) {
+  if (!confirm(`Delete order #${id}?`)) return;
+  await fetch(`${API}/api/orders/${id}`, { method: 'DELETE' });
+  setTimeout(loadOrders, 300);
+}
+
+// ── SSE connection ────────────────────────────────────────────────────────────
+function connectSSE() {
+  if (eventSource) eventSource.close();
+  eventSource = new EventSource(`${API}/events`);
+
+  eventSource.addEventListener('connected', (e) => {
+    const data = JSON.parse(e.data);
+    setStatus('Connected', true);
+    addEvent('connected', 'Stream connected', data.clientId);
+  });
+
+  eventSource.addEventListener('order:created', (e) => {
+    const { order } = JSON.parse(e.data);
+    addEvent('created', `New order #${order.id}`, `${order.customer_name} · ${order.product_name}`);
+    orders.unshift(order);
+    renderTable(); updateStats();
+    flashRow(order.id, 'flash-green');
+  });
+
+  eventSource.addEventListener('order:updated', (e) => {
+    const { order } = JSON.parse(e.data);
+    addEvent('updated', `Order #${order.id} updated`, `Status → ${order.status}`);
+    const idx = orders.findIndex(o => o.id === order.id);
+    if (idx >= 0) orders[idx] = order; else orders.unshift(order);
+    renderTable(); updateStats();
+    flashRow(order.id, 'flash');
+  });
+
+  eventSource.addEventListener('order:deleted', (e) => {
+    const { order } = JSON.parse(e.data);
+    addEvent('deleted', `Order #${order.id} deleted`, `${order.customer_name}`);
+    orders = orders.filter(o => o.id !== order.id);
+    renderTable(); updateStats();
+  });
+
+  eventSource.onerror = () => {
+    setStatus('Disconnected — retrying…', false);
+    document.getElementById('live-dot').className = 'logo-dot offline';
+  };
+
+  eventSource.onopen = () => {
+    document.getElementById('live-dot').className = 'logo-dot';
+  };
+}
+
+function setStatus(msg, ok) {
+  const el = document.getElementById('conn-status');
+  el.textContent = msg;
+  el.className = ok ? '' : 'offline';
+}
+
+function flashRow(id, cls) {
+  const row = document.getElementById(`row-${id}`);
+  if (!row) return;
+  row.classList.remove('flash', 'flash-green', 'flash-red');
+  void row.offsetWidth; // reflow
+  row.classList.add(cls);
+  setTimeout(() => row.classList.remove(cls), 750);
+}
+
+// ── Event feed ─────────────────────────────────────────────────────────────────
+function addEvent(type, title, body) {
+  const feed = document.getElementById('feed');
+  document.getElementById('feed-empty')?.remove();
+  eventCount++;
+
+  const item = document.createElement('div');
+  item.className = `event-item ${type}`;
+  item.innerHTML = `
+    <div class="event-type">${type}</div>
+    <div class="event-body">${esc(title)}<br><span style="color:var(--muted)">${esc(body)}</span></div>
+    <div class="event-time">${new Date().toLocaleTimeString()}</div>
+  `;
+  feed.prepend(item);
+
+  // Cap feed at 50 items
+  const items = feed.querySelectorAll('.event-item');
+  if (items.length > 50) items[items.length - 1].remove();
+
+  document.getElementById('last-event').textContent = `Last: ${new Date().toLocaleTimeString()}`;
+}
+
+function clearFeed() {
+  const feed = document.getElementById('feed');
+  feed.innerHTML = `<div class="empty-feed" id="feed-empty">Feed cleared</div>`;
+  eventCount = 0;
+}
+
+// ── Utils ─────────────────────────────────────────────────────────────────────
+function esc(s) {
+  if (!s) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function fmtTime(ts) {
+  if (!ts) return '–';
+  const d = new Date(ts);
+  return d.toLocaleString('en-GB', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+loadOrders();
+connectSSE();
+</script>
+</body>
+</html>
